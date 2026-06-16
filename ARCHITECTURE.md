@@ -293,7 +293,87 @@ type CanConfig = {
 
 **Phase 1 MVP:** `CanConfig.MaxCans = 1` — traditional Tumbang Preso single can. The state machine supports multi-can via config change.
 
-## 9. Remote Events Summary
+## 9. Slipper System
+
+SlipperController broadcasts `CanKnockedDown` in this implementation because it owns collision detection. **Future versions should move all Can-related broadcasts** (`CanKnockedDown`, `CanSpawned`, `CanResetStarted`, `CanResetCompleted`, `CanResetCancelled`) **back into CanController**, making it the sole broadcasting authority for can state.
+
+### Architecture
+
+```
+SlipperController (ServerScriptService/SlipperSystem)
+    └── SlipperManager (ServerScriptService/Services)
+            └── CanManager.HitCan()  — collision bridge only
+```
+
+- **SlipperManager**: Pure state machine. Registry, per-slipper state, validation. No remotes, no Part creation, no broadcasting.
+- **SlipperController**: Orchestration. Creates/destroys projectile Parts server-side, handles `RequestThrow`/`RequestRetrieve` remotes, monitors velocity on Heartbeat, broadcasts events.
+
+### Slipper State Machine
+
+```
+                    ┌──────────┐
+                    │  Thrown  │  projectile Part in flight, server-owned
+                    └────┬─────┘
+                         │ velocity ≈ 0 OR Touched terrain/can
+                         ▼
+                    ┌──────────┐
+              ┌──── │  Landed  │  projectile at rest, awaiting retrieval
+              │     └────┬─────┘
+              │          │ RequestRetrieve (OwnerUserId + State + Distance)
+              │          ▼
+              │     ┌──────────┐
+              │     │Retrieved │  terminal — entry cleaned up after broadcast
+              │     └──────────┘
+```
+
+### Projectile Lifecycle
+
+1. `RequestThrow` received → server validates origin (HumanoidRootPart, throw line proximity, no active slipper)
+2. Server creates a `Part` (server-owned, no `SetNetworkOwner`), sets `AssemblyLinearVelocity`, parents to `Workspace`
+3. Server broadcasts `SlipperThrown`
+4. Heartbeat monitors projectile velocity for anti-exploit (speed > MaxVelocity → force-land) and auto-land (velocity < threshold for 3 ticks)
+5. `Touched` fires on collision → `+` distance validation against Standing can positions → if valid, `CanManager.HitCan()` called and `CanKnockedDown` broadcast
+6. On any landing: `SlipperManager.LandSlipper()`, destroy Part, broadcast `SlipperLanded`
+7. `RequestRetrieve` received → validates OwnerUserId, State == Landed, Distance ≤ RetrieveRange → `SlipperManager.RetrieveSlipper()`, destroy Part, broadcast `SlipperRetrieved`
+
+### Remote Events (Slipper)
+
+| Name | Direction | Payload | Purpose |
+|------|-----------|---------|---------|
+| `RequestThrow` | Client → Server | `{ ChargePower }` | Player initiates throw |
+| `SlipperThrown` | Server → All | `{ SlipperId, ThrowerUserId, Origin, Direction }` | Broadcast new projectile |
+| `SlipperLanded` | Server → All | `{ SlipperId, Position }` | Projectile came to rest |
+| `RequestRetrieve` | Client → Server | `{ SlipperId }` | Player picks up slipper |
+| `SlipperRetrieved` | Server → All | `{ SlipperId, PlayerUserId }` | Slipper picked up |
+
+### Anti-Exploit (Slipper)
+
+| Vector | Mitigation |
+|--------|------------|
+| Fake throw position | Server captures `HumanoidRootPart.Position` at `RequestThrow` time; client payload ignored |
+| Throw from across map | Server validates HumanoidRootPart within `ThrowRange` of any `Workspace.ThrowLine/` Part |
+| Speed/force cheating | Server clamps `ChargePower` and computes `AssemblyLinearVelocity`; client cannot control velocity directly |
+| Velocity boost | Heartbeat monitors `Velocity.Magnitude > MaxVelocity` → force-land |
+| Double-throw | `SlipperManager` enforces one active `Thrown` or `Landed` slipper per player |
+| Fake retrieval | Three checks: `OwnerUserId` match, `State == Landed`, distance ≤ `RetrieveRange` |
+| Collision spoofing | `Touched` + distance validation `≤ CanConfig.HitRange` before `CanManager.HitCan()` |
+| Spam throw/retrieve | Per-player cooldowns: 2s on throw, 1s on retrieve |
+| Wrong round state | Controller checks `RoundManager.CurrentState == RoundActive` |
+| Spectator throws | Controller validates participant status |
+
+### SlipperConfig
+
+| Field | Default | Notes |
+|-------|---------|-------|
+| `MinCharge` | 1 | Clamp floor |
+| `MaxCharge` | 100 | Clamp ceiling |
+| `BaseSpeed` | 60 | velocity = `BaseSpeed * (chargePower / MaxCharge)` |
+| `RetrieveRange` | 10 | Studs |
+| `ThrowRange` | 5 | Max distance from throw line for valid throw |
+| `MaxVelocity` | 120 | ~2× BaseSpeed at max charge |
+| `MaxActiveThrowers` | 1 | Phase 1 — one per player |
+
+## 10. Remote Events Summary
 
 | Name              | Direction      | Payload              | Purpose |
 |-------------------|----------------|----------------------|---------|
@@ -312,8 +392,13 @@ type CanConfig = {
 | CanKicked         | Client → Server| `Position`           | [Reserved — Phase 2 slipper system] |
 | PlayerTagged      | Server → All   | `TaggedUserId, TaggerUserId` | Tag event |
 | PlayerFreed       | Server → All   | `FreedUserIds`       | Captured players freed |
+| RequestThrow      | Client → Server| `{ ChargePower }`    | Player throws slipper |
+| SlipperThrown     | Server → All   | `{ SlipperId, ThrowerUserId, Origin, Direction }` | Slipper projectile created |
+| SlipperLanded     | Server → All   | `{ SlipperId, Position }` | Slipper came to rest |
+| RequestRetrieve   | Client → Server| `{ SlipperId }`      | Player retrieves slipper |
+| SlipperRetrieved  | Server → All   | `{ SlipperId, PlayerUserId }` | Slipper picked up |
 
-## 10. Lifecycle Hooks
+## 11. Lifecycle Hooks
 
 RoundManager exposes two function slots that external systems (Can, Tag) can set during initialization:
 
@@ -333,7 +418,7 @@ end
 
 Both hooks are wrapped in `pcall()` so errors in external hooks do not break the state machine.
 
-## 11. Can Spawn Positions
+## 12. Can Spawn Positions
 
 - Spawn positions are defined by `Part` instances inside `Workspace.CanSpawn` folder
 - CanController reads `Part.CFrame` at boot

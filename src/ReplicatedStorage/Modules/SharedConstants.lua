@@ -68,6 +68,36 @@ export type CanConfig = {
 	MaxCans: number,
 }
 
+export type SlipperState = "Thrown" | "Landed" | "Retrieved"
+
+export type SlipperData = {
+	SlipperId: number,
+	OwnerUserId: number,
+	State: SlipperState,
+	Origin: Vector3,
+	Direction: Vector3,
+	ChargePower: number,
+	LandedPosition: Vector3?,
+	LastActiveTime: number,
+}
+
+export type SlipperTransition = {
+	SlipperId: number,
+	FromState: SlipperState,
+	ToState: SlipperState,
+	Reason: string,
+}
+
+export type SlipperConfig = {
+	MinCharge: number,
+	MaxCharge: number,
+	BaseSpeed: number,
+	RetrieveRange: number,
+	ThrowRange: number,
+	MaxVelocity: number,
+	MaxActiveThrowers: number,
+}
+
 local SharedConstants = {
 	RoundState = {
 		WaitingForPlayers = "WaitingForPlayers" :: RoundState,
@@ -89,6 +119,11 @@ local SharedConstants = {
 		PlayerFreed = "PlayerFreed",
 		CanKicked = "CanKicked",
 		CanSpawned = "CanSpawned",
+		RequestThrow = "RequestThrow",
+		SlipperThrown = "SlipperThrown",
+		SlipperLanded = "SlipperLanded",
+		RequestRetrieve = "RequestRetrieve",
+		SlipperRetrieved = "SlipperRetrieved",
 		CanKnockedDown = "CanKnockedDown",
 		CanResetStarted = "CanResetStarted",
 		CanResetCompleted = "CanResetCompleted",
@@ -137,12 +172,28 @@ local SharedConstants = {
 		Resetting = "Resetting" :: CanState,
 	},
 
+	SlipperState = {
+		Thrown = "Thrown" :: SlipperState,
+		Landed = "Landed" :: SlipperState,
+		Retrieved = "Retrieved" :: SlipperState,
+	},
+
 	CanConfig = {
 		ResetTime = 3,
 		ResetRange = 10,
 		HitRange = 50,
 		MaxCans = 1,
 	} :: CanConfig,
+
+	SlipperConfig = {
+		MinCharge = 1,
+		MaxCharge = 100,
+		BaseSpeed = 60,
+		RetrieveRange = 10,
+		ThrowRange = 5,
+		MaxVelocity = 120,
+		MaxActiveThrowers = 1,
+	} :: SlipperConfig,
 } :: {
 	RoundState: { [string]: RoundState },
 	RemoteNames: { [string]: string },
@@ -151,7 +202,9 @@ local SharedConstants = {
 	FireVariants: { [string]: string },
 	CanTypes: { [string]: string },
 	CanState: { [string]: CanState },
+	SlipperState: { [string]: SlipperState },
 	CanConfig: CanConfig,
+	SlipperConfig: SlipperConfig,
 }
 
 return SharedConstants

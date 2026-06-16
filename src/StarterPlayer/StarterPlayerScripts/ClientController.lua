@@ -36,6 +36,9 @@ local isSpectator: boolean = false
 -- Client-local can state (purely reactive display view)
 local cans: { [number]: { Position: CFrame, State: string, CanType: string } } = {}
 
+-- Client-local slipper state (purely reactive display view)
+local slippers: { [number]: { State: string, Position: Vector3? } } = {}
+
 -- Event handlers
 
 local function onRoundStart(config: { RoundTime: number }): ()
@@ -99,6 +102,29 @@ local function onCanResetCancelled(data: { CanId: number, Reason: string }): ()
 	print("Can reset cancelled:", data.CanId, data.Reason)
 end
 
+local function onSlipperThrown(data: { SlipperId: number, ThrowerUserId: number, Origin: Vector3, Direction: Vector3 }): ()
+	slippers[data.SlipperId] = {
+		State = "Thrown",
+		Position = data.Origin,
+	}
+	print("Slipper thrown:", data.SlipperId, "by", data.ThrowerUserId)
+end
+
+local function onSlipperLanded(data: { SlipperId: number, Position: Vector3 }): ()
+	if slippers[data.SlipperId] then
+		slippers[data.SlipperId].State = "Landed"
+		slippers[data.SlipperId].Position = data.Position
+	end
+	print("Slipper landed:", data.SlipperId)
+end
+
+local function onSlipperRetrieved(data: { SlipperId: number, PlayerUserId: number }): ()
+	if slippers[data.SlipperId] then
+		slippers[data.SlipperId].State = "Retrieved"
+	end
+	print("Slipper retrieved:", data.SlipperId, "by", data.PlayerUserId)
+end
+
 local function onPlayerTagged(data: { TaggedUserId: number, TaggerUserId: number }): ()
 	print("Player tagged:", data.TaggedUserId, "by", data.TaggerUserId)
 end
@@ -157,6 +183,21 @@ end
 local canResetCancelledRemote: RemoteEvent? = getRemote(RemoteNames.CanResetCancelled)
 if canResetCancelledRemote then
 	canResetCancelledRemote.OnClientEvent:Connect(onCanResetCancelled)
+end
+
+local slipperThrownRemote: RemoteEvent? = getRemote(RemoteNames.SlipperThrown)
+if slipperThrownRemote then
+	slipperThrownRemote.OnClientEvent:Connect(onSlipperThrown)
+end
+
+local slipperLandedRemote: RemoteEvent? = getRemote(RemoteNames.SlipperLanded)
+if slipperLandedRemote then
+	slipperLandedRemote.OnClientEvent:Connect(onSlipperLanded)
+end
+
+local slipperRetrievedRemote: RemoteEvent? = getRemote(RemoteNames.SlipperRetrieved)
+if slipperRetrievedRemote then
+	slipperRetrievedRemote.OnClientEvent:Connect(onSlipperRetrieved)
 end
 
 local playerTaggedRemote: RemoteEvent? = getRemote(RemoteNames.PlayerTagged)
