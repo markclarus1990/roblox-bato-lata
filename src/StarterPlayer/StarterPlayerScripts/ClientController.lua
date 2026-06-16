@@ -29,10 +29,17 @@ local function getRemote(name: string): RemoteEvent?
 	return nil
 end
 
+-- Client-local state tracking
+local currentState: string = SharedConstants.RoundState.WaitingForPlayers
+local isSpectator: boolean = false
+
+-- Client-local can state (purely reactive display view)
+local cans: { [number]: { Position: CFrame, State: string, CanType: string } } = {}
+
 -- Event handlers
 
 local function onRoundStart(config: { RoundTime: number }): ()
-	print("Round started! Time limit:", config.RoundTime)
+	print("Round active! Time limit:", config.RoundTime)
 end
 
 local function onRoundEnd(data: { Reason: string }): ()
@@ -40,6 +47,7 @@ local function onRoundEnd(data: { Reason: string }): ()
 end
 
 local function onRoundStateChanged(state: string): ()
+	currentState = state
 	print("Round state changed:", state)
 end
 
@@ -48,6 +56,47 @@ local function onTayaSelected(tayaUserId: number): ()
 	if taya then
 		print("Taya selected:", taya.Name)
 	end
+end
+
+local function onRoundCountdown(data: { TimeLeft: number }): ()
+	print("Round starts in:", data.TimeLeft)
+end
+
+local function onCanSpawned(data: { CanId: number, Position: CFrame, CanType: string }): ()
+	cans[data.CanId] = {
+		Position = data.Position,
+		State = "Standing",
+		CanType = data.CanType,
+	}
+	print("Can spawned:", data.CanId)
+end
+
+local function onCanKnockedDown(data: { CanId: number, KnockedDownByUserId: number }): ()
+	if cans[data.CanId] then
+		cans[data.CanId].State = "KnockedDown"
+	end
+	print("Can knocked down:", data.CanId, "by", data.KnockedDownByUserId)
+end
+
+local function onCanResetStarted(data: { CanId: number, ResetterUserId: number, ResetDuration: number }): ()
+	if cans[data.CanId] then
+		cans[data.CanId].State = "Resetting"
+	end
+	print("Can reset started:", data.CanId, "by", data.ResetterUserId, "duration:", data.ResetDuration)
+end
+
+local function onCanResetCompleted(data: { CanId: number }): ()
+	if cans[data.CanId] then
+		cans[data.CanId].State = "Standing"
+	end
+	print("Can reset completed:", data.CanId)
+end
+
+local function onCanResetCancelled(data: { CanId: number, Reason: string }): ()
+	if cans[data.CanId] then
+		cans[data.CanId].State = "KnockedDown"
+	end
+	print("Can reset cancelled:", data.CanId, data.Reason)
 end
 
 local function onPlayerTagged(data: { TaggedUserId: number, TaggerUserId: number }): ()
@@ -78,6 +127,36 @@ end
 local tayaSelectedRemote: RemoteEvent? = getRemote(RemoteNames.TayaSelected)
 if tayaSelectedRemote then
 	tayaSelectedRemote.OnClientEvent:Connect(onTayaSelected)
+end
+
+local roundCountdownRemote: RemoteEvent? = getRemote(RemoteNames.RoundCountdown)
+if roundCountdownRemote then
+	roundCountdownRemote.OnClientEvent:Connect(onRoundCountdown)
+end
+
+local canSpawnedRemote: RemoteEvent? = getRemote(RemoteNames.CanSpawned)
+if canSpawnedRemote then
+	canSpawnedRemote.OnClientEvent:Connect(onCanSpawned)
+end
+
+local canKnockedDownRemote: RemoteEvent? = getRemote(RemoteNames.CanKnockedDown)
+if canKnockedDownRemote then
+	canKnockedDownRemote.OnClientEvent:Connect(onCanKnockedDown)
+end
+
+local canResetStartedRemote: RemoteEvent? = getRemote(RemoteNames.CanResetStarted)
+if canResetStartedRemote then
+	canResetStartedRemote.OnClientEvent:Connect(onCanResetStarted)
+end
+
+local canResetCompletedRemote: RemoteEvent? = getRemote(RemoteNames.CanResetCompleted)
+if canResetCompletedRemote then
+	canResetCompletedRemote.OnClientEvent:Connect(onCanResetCompleted)
+end
+
+local canResetCancelledRemote: RemoteEvent? = getRemote(RemoteNames.CanResetCancelled)
+if canResetCancelledRemote then
+	canResetCancelledRemote.OnClientEvent:Connect(onCanResetCancelled)
 end
 
 local playerTaggedRemote: RemoteEvent? = getRemote(RemoteNames.PlayerTagged)

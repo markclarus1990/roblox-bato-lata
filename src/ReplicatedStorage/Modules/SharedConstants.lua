@@ -7,29 +7,75 @@ export type PlayerData = {
 	IsTaya: boolean,
 	IsAlive: boolean,
 	IsTagged: boolean,
+	IsSpectator: boolean,
 }
 
 export type PlayerMap = { [number]: PlayerData }
 
-export type RoundState = "WaitingForPlayers" | "Playing" | "Ended"
+export type RoundState = "WaitingForPlayers" | "Intermission" | "SelectingTaya" | "RoundStarting" | "RoundActive" | "RoundEnding"
 
 export type TayaSelectionMethod = "Random" | "FirstTagged" | "Volunteer"
+
+export type RoundEndReason = "TimeUp" | "NotEnoughPlayers" | "TayaTagged" | "AllFreed" | "ForceEnded"
+
+export type RoundContext = {
+	RoundNumber: number,
+	StartTime: number,
+	Timer: number,
+	RoundTimer: number,
+	SelectedTayaUserId: number,
+	EndReason: RoundEndReason,
+	ParticipantIds: { number },
+	ParticipantCount: number,
+}
 
 export type GameConfig = {
 	MinPlayers: number,
 	MaxPlayers: number,
 	RoundTime: number,
 	WaitingTime: number,
+	IntermissionTime: number,
+	RoundStartingTime: number,
 	EndTime: number,
 	HeartbeatRate: number,
 	TayaSelectionMethod: TayaSelectionMethod,
 }
 
+export type CanState = "Standing" | "KnockedDown" | "Resetting"
+
+export type CanData = {
+	CanId: number,
+	Position: CFrame,
+	CanType: string,
+	State: CanState,
+	KnockedDownByUserId: number,
+	ResetterUserId: number,
+	ResetTimer: number,
+	LastStateChangeTime: number,
+}
+
+export type CanTransition = {
+	CanId: number,
+	FromState: CanState,
+	ToState: CanState,
+	Reason: string,
+}
+
+export type CanConfig = {
+	ResetTime: number,
+	ResetRange: number,
+	HitRange: number,
+	MaxCans: number,
+}
+
 local SharedConstants = {
 	RoundState = {
 		WaitingForPlayers = "WaitingForPlayers" :: RoundState,
-		Playing = "Playing" :: RoundState,
-		Ended = "Ended" :: RoundState,
+		Intermission = "Intermission" :: RoundState,
+		SelectingTaya = "SelectingTaya" :: RoundState,
+		RoundStarting = "RoundStarting" :: RoundState,
+		RoundActive = "RoundActive" :: RoundState,
+		RoundEnding = "RoundEnding" :: RoundState,
 	},
 
 	RemoteNames = {
@@ -38,11 +84,26 @@ local SharedConstants = {
 		RoundEnd = "RoundEnd",
 		RoundStateChanged = "RoundStateChanged",
 		TayaSelected = "TayaSelected",
+		RoundCountdown = "RoundCountdown",
 		PlayerTagged = "PlayerTagged",
 		PlayerFreed = "PlayerFreed",
 		CanKicked = "CanKicked",
+		CanSpawned = "CanSpawned",
+		CanKnockedDown = "CanKnockedDown",
+		CanResetStarted = "CanResetStarted",
+		CanResetCompleted = "CanResetCompleted",
+		CanResetCancelled = "CanResetCancelled",
+		RequestCanReset = "RequestCanReset",
 		ClientPing = "ClientPing",
 		ServerPong = "ServerPong",
+	},
+
+	RoundEndReason = {
+		TimeUp = "TimeUp" :: RoundEndReason,
+		NotEnoughPlayers = "NotEnoughPlayers" :: RoundEndReason,
+		TayaTagged = "TayaTagged" :: RoundEndReason,
+		AllFreed = "AllFreed" :: RoundEndReason,
+		ForceEnded = "ForceEnded" :: RoundEndReason,
 	},
 
 	Config = {
@@ -50,6 +111,8 @@ local SharedConstants = {
 		MaxPlayers = 16,
 		RoundTime = 300,
 		WaitingTime = 30,
+		IntermissionTime = 5,
+		RoundStartingTime = 5,
 		EndTime = 10,
 		HeartbeatRate = 0.5,
 		TayaSelectionMethod = "Random",
@@ -67,12 +130,28 @@ local SharedConstants = {
 		Golden = "Golden",
 		Explosive = "Explosive",
 	},
+
+	CanState = {
+		Standing = "Standing" :: CanState,
+		KnockedDown = "KnockedDown" :: CanState,
+		Resetting = "Resetting" :: CanState,
+	},
+
+	CanConfig = {
+		ResetTime = 3,
+		ResetRange = 10,
+		HitRange = 50,
+		MaxCans = 1,
+	} :: CanConfig,
 } :: {
 	RoundState: { [string]: RoundState },
 	RemoteNames: { [string]: string },
+	RoundEndReason: { [string]: RoundEndReason },
 	Config: GameConfig,
 	FireVariants: { [string]: string },
 	CanTypes: { [string]: string },
+	CanState: { [string]: CanState },
+	CanConfig: CanConfig,
 }
 
 return SharedConstants

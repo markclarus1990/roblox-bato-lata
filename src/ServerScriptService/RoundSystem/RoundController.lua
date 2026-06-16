@@ -3,6 +3,7 @@
 -- Glue between Roblox engine lifecycle and the RoundManager.
 -- Handles PlayerAdded/PlayerRemoving, runs the heartbeat tick,
 -- and wires up the RequestJoin RemoteEvent.
+-- RoundManager handles participant vs spectator routing internally.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -13,7 +14,7 @@ local RoundManager = require(script.Parent.Parent.Services.RoundManager)
 
 local RemoteNames = SharedConstants.RemoteNames
 
--- Rate limiting
+-- Rate limiting applies to all join attempts regardless of spectator/participant routing.
 local joinCooldowns: { [number]: number } = {}
 local JOIN_COOLDOWN = 2
 
